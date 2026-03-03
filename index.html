@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Will you be my Valentine?</title>
+    <style>
+        body,
+        html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #050001;
+            font-family: 'Segoe UI', sans-serif;
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+            pointer-events: none;
+            text-align: center;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        h1 {
+            color: #ff4d6d;
+            font-size: clamp(1.8rem, 8vw, 3.5rem);
+            text-shadow: 0 0 15px rgba(255, 77, 109, 0.6);
+            pointer-events: auto;
+            line-height: 1.2;
+            margin-bottom: 30px;
+        }
+
+        /* Flex container for initial state */
+        .btns {
+            display: flex;
+            gap: 25px;
+            pointer-events: auto;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            min-height: 60px;
+        }
+
+        button {
+            padding: 15px 40px;
+            font-size: 1.3rem;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+            transition: transform 0.2s, opacity 0.3s;
+            font-weight: bold;
+        }
+
+        #yes {
+            background: #ff4d6d;
+            color: white;
+            z-index: 11;
+        }
+
+        /* No button starts as relative (flexed) */
+        #no {
+            background: #3d0816;
+            color: white;
+            position: relative;
+            white-space: nowrap;
+        }
+
+        #babe {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.5);
+            background: rgba(255, 179, 193, 0.98);
+            color: #590d22;
+            padding: 20px;
+            border-radius: 20px;
+            display: none;
+            text-align: center;
+            z-index: 100;
+            box-shadow: 0 0 40px rgba(255, 77, 109, 0.8);
+            animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+            width: 80%;
+            max-width: 300px;
+        }
+
+        #babe p {
+            font-size: 1.5rem;
+            font-weight: 900;
+            margin: 0 0 10px 0;
+        }
+
+        #babe img {
+            width: 100%;
+            height: auto;
+            border-radius: 10px;
+        }
+
+        @keyframes popIn {
+            to {
+                transform: translate(-50%, -50%) scale(1);
+            }
+        }
+
+        #glCanvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            display: none;
+            z-index: 1;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="babe">
+        <p>Don't play with me 😡</p>
+        <img src="https://raw.githubusercontent.com/KalminX/val_prop/refs/heads/main/image.png" alt="cat gun">
+    </div>
+
+    <div id="ui-layer">
+        <h1 id="headline">Date-ზე ხომ მომყვები? დაფიქრდი ეგი ბაღნობიე არაა თამარ</h1>
+        <div class="btns">
+            <button id="yes">YES!</button>
+            <button id="no">No</button>
+        </div>
+    </div>
+
+    <canvas id="glCanvas"></canvas>
+
+    <script id="frag-heart" type="x-shader/x-fragment">
+        precision highp float;
+        uniform float uTime;
+        uniform float uAspect;
+        varying vec2 vUv;
+
+        void main() {
+            // Mobile-friendly scaling: ensures heart fits regardless of orientation
+            float scale = 2.5;
+            vec2 uv = (vUv - 0.5) * scale;
+            if(uAspect > 1.0) {
+                uv.x *= uAspect;
+            } else {
+                uv.y /= uAspect;
+            }
+            
+            uv.y += 0.25; // Center heart visually
+
+            float pulse = 1.0 + 0.15 * sin(uTime * 4.5);
+            uv /= pulse;
+
+            float x = uv.x;
+            float y = uv.y;
+            // SDF Heart Equation
+            float d = pow(x*x + y*y - 1.0, 3.0) - x*x * pow(y, 3.0);
+            
+            float alpha = smoothstep(0.02, -0.02, d);
+            gl_FragColor = vec4(1.0, 0.1, 0.3, alpha);
+        }
+    </script>
+
+    <script id="frag-feedback" type="x-shader/x-fragment">
+        precision highp float;
+        uniform sampler2D uFeedbackTex;
+        uniform sampler2D uForegroundTex;
+        uniform float uTime;
+        varying vec2 vUv;
+
+        vec3 cosPal(float t) {
+            return clamp(vec3(0.5)+vec3(0.5)*cos(6.2831*(vec3(1.0)*t+vec3(0.00,0.33,0.67))),0.,1.0);
+        }
+
+        void main() {
+            // Zoom effect for the feedback trails
+            vec2 uvFeedback = 0.98 * (vUv - 0.5) + 0.5;
+            vec4 txFeedback = texture2D(uFeedbackTex, uvFeedback) * 0.96; 
+            vec4 txForeground = texture2D(uForegroundTex, vUv);
+            vec3 vColor = cosPal(uTime * 0.15);
+            gl_FragColor = mix(txFeedback, vec4(vColor, 1.0), txForeground.a);
+        }
+    </script>
+
+    <script>
+        const canvas = document.getElementById('glCanvas');
+        const noBtn = document.getElementById('no');
+        const yesBtn = document.getElementById('yes');
+        const headline = document.getElementById('headline');
+        let hoverCount = 0;
+        let isAbsolute = false;
+
+        const moveNoButton = () => {
+            if (!isAbsolute) {
+                noBtn.style.position = 'absolute';
+                isAbsolute = true;
+            }
+            hoverCount++;
+
+            // Stay within viewport safely
+            const x = Math.random() * (window.innerWidth - noBtn.offsetWidth - 20) + 10;
+            const y = Math.random() * (window.innerHeight - noBtn.offsetHeight - 20) + 10;
+
+            noBtn.style.left = x + 'px';
+            noBtn.style.top = y + 'px';
+
+            if (hoverCount === 4) {
+                const babe = document.getElementById('babe');
+                babe.style.display = 'block';
+                setTimeout(() => { babe.style.display = 'none'; }, 3000);
+            }
+        };
+
+        noBtn.addEventListener('mouseover', moveNoButton);
+        noBtn.addEventListener('touchstart', (e) => {
+            e.preventDefault(); // Prevents clicking on mobile accidentally
+            moveNoButton();
+        });
+
+        yesBtn.addEventListener('click', () => {
+            canvas.style.display = 'block';
+            headline.style.transition = "opacity 0.8s ease";
+            headline.style.opacity = "0";
+
+            setTimeout(() => {
+                headline.innerHTML = `
+                    <span style="font-size: 0.6em; font-weight: 300; display: block; margin-bottom: 10px; color: #ffb3c1;">
+                    </span>
+                    ჩვენ არ ვჩქარობთ,კარგი ხვალლ საღამოს გამოგივლი ❤️
+                `;
+                headline.style.opacity = "1";
+            }, 600);
+
+            noBtn.style.display = 'none';
+            yesBtn.style.display = 'none';
+            initWebGL();
+        });
+
+        function initWebGL() {
+            const gl = canvas.getContext('webgl');
+
+            function resize() {
+                canvas.width = window.innerWidth * window.devicePixelRatio;
+                canvas.height = window.innerHeight * window.devicePixelRatio;
+                gl.viewport(0, 0, canvas.width, canvas.height);
+            }
+            window.addEventListener('resize', resize);
+            resize();
+
+            const baseVs = `attribute vec2 p; varying vec2 vUv; void main(){ vUv=p*0.5+0.5; gl_Position=vec4(p,0,1); }`;
+            const heartProg = createProgram(gl, baseVs, document.getElementById('frag-heart').text);
+            const feedbackProg = createProgram(gl, baseVs, document.getElementById('frag-feedback').text);
+
+            const quad = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
+            const vbo = gl.createBuffer();
+            gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+            gl.bufferData(gl.ARRAY_BUFFER, quad, gl.STATIC_DRAW);
+
+            function createTex() {
+                const t = gl.createTexture();
+                gl.bindTexture(gl.TEXTURE_2D, t);
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, canvas.width, canvas.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+                return t;
+            }
+
+            let rtA = createTex(), rtB = createTex(), rtFore = createTex();
+            const fbo = gl.createFramebuffer();
+
+            function render(time) {
+                time *= 0.001;
+                const aspect = canvas.width / canvas.height;
+
+                gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+                gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, rtFore, 0);
+                gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+                gl.useProgram(heartProg);
+                gl.uniform1f(gl.getUniformLocation(heartProg, "uTime"), time);
+                gl.uniform1f(gl.getUniformLocation(heartProg, "uAspect"), aspect);
+                const pL1 = gl.getAttribLocation(heartProg, "p");
+                gl.enableVertexAttribArray(pL1); gl.vertexAttribPointer(pL1, 2, gl.FLOAT, false, 0, 0);
+                gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+                gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, rtA, 0);
+                gl.useProgram(feedbackProg);
+                gl.uniform1f(gl.getUniformLocation(feedbackProg, "uTime"), time);
+                gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, rtB);
+                gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, rtFore);
+                gl.uniform1i(gl.getUniformLocation(feedbackProg, "uFeedbackTex"), 0);
+                gl.uniform1i(gl.getUniformLocation(feedbackProg, "uForegroundTex"), 1);
+                gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+                gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+                gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+                let temp = rtA; rtA = rtB; rtB = temp;
+                requestAnimationFrame(render);
+            }
+            requestAnimationFrame(render);
+        }
+
+        function createProgram(gl, vsS, fsS) {
+            const p = gl.createProgram();
+            const v = gl.createShader(gl.VERTEX_SHADER); gl.shaderSource(v, vsS); gl.compileShader(v);
+            const f = gl.createShader(gl.FRAGMENT_SHADER); gl.shaderSource(f, fsS); gl.compileShader(f);
+            gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p);
+            return p;
+        }
+    </script>
+</body>
+
+</html>
